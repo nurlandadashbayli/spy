@@ -2279,6 +2279,10 @@ body.reading-page-body {
 }
 
 /* Login / Account Modal */
+#reader-auth-modal[hidden] {
+    display: none;
+}
+
 .auth-modal {
     max-width: 430px;
 }

@@ -461,6 +461,11 @@ class ReadingApp {
 
         // Auth & Bookmarks bindings
         this.dom.authBtn?.addEventListener('click', () => this.openAuthModal());
+        this.dom.authModal?.addEventListener('click', (e) => {
+            if (e.target === this.dom.authModal) {
+                this.closeAllDrawers();
+            }
+        });
         this.dom.bookmarkBtn?.addEventListener('click', () => this.openDrawer('bookmarks'));
         this.dom.bookmarksOpenLoginBtn?.addEventListener('click', () => this.openAuthModal());
         this.dom.bookmarksLogoutBtn?.addEventListener('click', () => this.signOut());
@@ -2503,7 +2508,12 @@ class ReadingApp {
         this.dom.libraryModal?.classList.remove('open');
         this.dom.pasteModal?.classList.remove('open');
         this.dom.webModal?.classList.remove('open');
-        this.dom.authModal?.classList.remove('open');
+        if (this.dom.authModal) {
+            this.dom.authModal.classList.remove('open');
+            this.dom.authModal.hidden = true;
+        }
+        if (this.dom.authUsernameInput) this.dom.authUsernameInput.disabled = true;
+        if (this.dom.authPasswordInput) this.dom.authPasswordInput.disabled = true;
         if (this.dom.webSuggestions) this.dom.webSuggestions.style.display = 'none';
     }
 
@@ -3625,12 +3635,18 @@ class ReadingApp {
             if (this.dom.authAccountView) this.dom.authAccountView.style.display = 'none';
             if (this.dom.authModalHeading) this.dom.authModalHeading.textContent = 'Account';
             if (this.dom.authModalSubtext) this.dom.authModalSubtext.textContent = 'Log in to bookmark where you stopped reading and sync across devices.';
+            if (this.dom.authUsernameInput) this.dom.authUsernameInput.disabled = false;
+            if (this.dom.authPasswordInput) this.dom.authPasswordInput.disabled = false;
             this.setAuthMode(mode);
             setTimeout(() => this.dom.authUsernameInput?.focus(), 100);
         }
 
-        this.dom.overlay?.classList.add('open');
-        this.dom.authModal?.classList.add('open');
+        if (this.dom.authModal) {
+            this.dom.authModal.hidden = false;
+            requestAnimationFrame(() => {
+                this.dom.authModal?.classList.add('open');
+            });
+        }
     }
 
     setAuthMode(mode) {
