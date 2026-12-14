@@ -68,6 +68,15 @@ class ReadingApp {
         this.currentActiveWordSpan = null;
         this.availableVoices = [];
 
+        // Auth & Reading Bookmarks State
+        this.currentUser = null;
+        this.authMode = 'login';
+        this.userBookmarks = [];
+        this.userProgress = {};
+        this._userSyncUnsubscribe = null;
+        this._pendingResumeTarget = null;
+        this._progressSaveTimer = null;
+
         // Bindings
         this.handleWordClick = this.handleWordClick.bind(this);
         this.handleTextSelection = this.handleTextSelection.bind(this);
@@ -83,6 +92,7 @@ class ReadingApp {
         this.loadSavedVocabulary();
         this.loadTranslationCache();
         this.initVoiceSystem();
+        await this.restoreAuthSession();
 
         // Load offline dictionary and manifest in parallel
         this.loadOfflineDictionary().catch(err => console.warn('Offline dict load err:', err));
@@ -184,7 +194,51 @@ class ReadingApp {
             pasteSubmitBtn: document.getElementById('paste-book-submit-btn'),
             gutenbergUrlInput: document.getElementById('gutenberg-url-input'),
             gutenbergFetchBtn: document.getElementById('gutenberg-fetch-btn'),
-            gutenbergHint: document.getElementById('gutenberg-help-hint')
+            gutenbergHint: document.getElementById('gutenberg-help-hint'),
+
+            // Auth & Bookmarks elements
+            authBtn: document.getElementById('reader-auth-btn'),
+            authDot: document.getElementById('reader-auth-dot'),
+            authBtnText: document.getElementById('reader-auth-btn-text'),
+            authModal: document.getElementById('reader-auth-modal'),
+            authModalHeading: document.getElementById('auth-modal-heading'),
+            authModalSubtext: document.getElementById('auth-modal-subtext'),
+            authFormView: document.getElementById('auth-form-view'),
+            authAccountView: document.getElementById('auth-account-view'),
+            authTabLogin: document.getElementById('auth-tab-login'),
+            authTabSignup: document.getElementById('auth-tab-signup'),
+            authForm: document.getElementById('reader-auth-form'),
+            authUsernameInput: document.getElementById('auth-username-input'),
+            authPasswordInput: document.getElementById('auth-password-input'),
+            authErrorMsg: document.getElementById('auth-error-msg'),
+            authSubmitBtn: document.getElementById('auth-submit-btn'),
+            authSubmitLabel: document.getElementById('auth-submit-label'),
+            authProfileAvatar: document.getElementById('auth-profile-avatar'),
+            authProfileUsername: document.getElementById('auth-profile-username'),
+            authProfileStats: document.getElementById('auth-profile-stats'),
+            authViewBookmarksBtn: document.getElementById('auth-view-bookmarks-btn'),
+            authSignoutBtn: document.getElementById('auth-signout-btn'),
+
+            bookmarkBtn: document.getElementById('reader-bookmark-btn'),
+            bookmarkCountBadge: document.getElementById('reader-bookmark-count'),
+            bookmarksDrawer: document.getElementById('reader-bookmarks-drawer'),
+            bookmarksGuestState: document.getElementById('bookmarks-guest-state'),
+            bookmarksUserState: document.getElementById('bookmarks-user-state'),
+            bookmarksOpenLoginBtn: document.getElementById('bookmarks-open-login-btn'),
+            bookmarksUserName: document.getElementById('bookmarks-user-name'),
+            bookmarksLogoutBtn: document.getElementById('bookmarks-logout-btn'),
+            bookmarkCurrentPercent: document.getElementById('bookmark-current-percent'),
+            bookmarkCurrentLocation: document.getElementById('bookmark-current-location'),
+            bookmarkCurrentSnippet: document.getElementById('bookmark-current-snippet'),
+            bookmarkNoteInput: document.getElementById('bookmark-note-input'),
+            bookmarkSaveCurrentBtn: document.getElementById('bookmark-save-current-btn'),
+            bookmarksList: document.getElementById('reader-bookmarks-list'),
+
+            resumeBanner: document.getElementById('reader-resume-banner'),
+            resumeBannerTitle: document.getElementById('resume-banner-title'),
+            resumeBannerDetail: document.getElementById('resume-banner-detail'),
+            resumeBannerJumpBtn: document.getElementById('resume-banner-jump-btn'),
+            resumeBannerDismissBtn: document.getElementById('resume-banner-dismiss-btn')
         };
     }
 
@@ -404,6 +458,45 @@ class ReadingApp {
                 this.toggleVoicePlayPause();
             }
         });
+
+        // Auth & Bookmarks bindings
+        this.dom.authBtn?.addEventListener('click', () => this.openAuthModal());
+        this.dom.bookmarkBtn?.addEventListener('click', () => this.openDrawer('bookmarks'));
+        this.dom.bookmarksOpenLoginBtn?.addEventListener('click', () => this.openAuthModal());
+        this.dom.bookmarksLogoutBtn?.addEventListener('click', () => this.signOut());
+        this.dom.authSignoutBtn?.addEventListener('click', () => {
+            this.signOut();
+            this.closeAllDrawers();
+        });
+        this.dom.authViewBookmarksBtn?.addEventListener('click', () => this.openDrawer('bookmarks'));
+
+        this.dom.authTabLogin?.addEventListener('click', () => this.setAuthMode('login'));
+        this.dom.authTabSignup?.addEventListener('click', () => this.setAuthMode('signup'));
+        this.dom.authForm?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.handleAuthSubmit();
+        });
+
+        this.dom.bookmarkSaveCurrentBtn?.addEventListener('click', () => {
+            const note = this.dom.bookmarkNoteInput?.value.trim() || '';
+            this.saveCurrentBookmark(note);
+        });
+        this.dom.bookmarkNoteInput?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const note = this.dom.bookmarkNoteInput?.value.trim() || '';
+                this.saveCurrentBookmark(note);
+            }
+        });
+
+        this.dom.resumeBannerJumpBtn?.addEventListener('click', () => {
+            if (this._pendingResumeTarget) {
+                this.jumpToBookmark(this._pendingResumeTarget);
+            }
+        });
+        this.dom.resumeBannerDismissBtn?.addEventListener('click', () => {
+            this.hideResumeBanner();
+        });
     }
 
     // =========================================================================
@@ -520,7 +613,7 @@ class ReadingApp {
         }
     }
 
-    async loadBook(bookId, chapterIndex = 0) {
+    async loadBook(bookId, chapterIndex = 0, options = {}) {
         try {
             this.showToast('Loading book...');
             let bookData = null;
@@ -602,9 +695,15 @@ class ReadingApp {
             localStorage.setItem('reading_active_book_id', bookId);
             this.renderBookMeta();
             this.renderTOC();
-            this.renderChapter(this.currentChapterIndex);
+            this.renderChapter(this.currentChapterIndex, { skipScrollTop: options.skipScrollTop });
             this.closeAllDrawers();
             this.showToast(`Opened: ${this.currentBook.title}`);
+
+            if (!options.skipResumePrompt) {
+                this.checkAndShowResumeBanner();
+            } else {
+                this.hideResumeBanner();
+            }
         } catch (err) {
             console.error('Failed to load book:', err);
             this.showToast('Failed to load book data. Please check connection.');
@@ -685,7 +784,7 @@ class ReadingApp {
     // Chapter Rendering & Word Tokenization
     // =========================================================================
 
-    renderChapter(index) {
+    renderChapter(index, options = {}) {
         if (!this.currentBook || !this.currentBook.chapters[index]) return;
         this.currentChapterIndex = index;
         const chap = this.currentBook.chapters[index];
@@ -749,8 +848,11 @@ class ReadingApp {
             this.dom.webNavBar?.classList.remove('show');
         }
 
-        // Scroll to top
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Scroll to top unless restoring a bookmark position
+        if (!options.skipScrollTop) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            this.scheduleAutoSaveProgress();
+        }
         this.hidePopup();
         this.stopVoiceReading();
         this.voiceChunks = [];
@@ -1038,6 +1140,9 @@ class ReadingApp {
         // Reposition active popup on scroll if open
         if (this.dom.popup && this.dom.popup.style.display === 'flex') {
             this.repositionPopup();
+        }
+        if (this.currentUser && this.currentBook) {
+            this.scheduleAutoSaveProgress();
         }
     }
 
@@ -2383,6 +2488,9 @@ class ReadingApp {
         } else if (type === 'vocab') {
             this.renderVocabularyList();
             this.dom.vocabDrawer?.classList.add('open');
+        } else if (type === 'bookmarks') {
+            this.renderBookmarksDrawer();
+            this.dom.bookmarksDrawer?.classList.add('open');
         }
     }
 
@@ -2391,9 +2499,11 @@ class ReadingApp {
         this.dom.tocDrawer?.classList.remove('open');
         this.dom.settingsDrawer?.classList.remove('open');
         this.dom.vocabDrawer?.classList.remove('open');
+        this.dom.bookmarksDrawer?.classList.remove('open');
         this.dom.libraryModal?.classList.remove('open');
         this.dom.pasteModal?.classList.remove('open');
         this.dom.webModal?.classList.remove('open');
+        this.dom.authModal?.classList.remove('open');
         if (this.dom.webSuggestions) this.dom.webSuggestions.style.display = 'none';
     }
 
@@ -2468,6 +2578,11 @@ class ReadingApp {
                 ? `<button class="book-card-del-btn" title="Remove book" type="button">Remove</button>`
                 : '';
 
+            const savedSpot = this.getBestSavedSpotForBook(book.id);
+            const bookmarkBadgeHtml = savedSpot
+                ? `<span class="book-card-bookmark-badge" title="Saved reading position">Ch. ${(savedSpot.chapterIndex || 0) + 1} · ${Math.round((savedSpot.scrollPercent || 0) * 100)}%</span>`
+                : '';
+
             card.innerHTML = `
                 <div class="book-cover-wrap">
                     ${coverHtml}
@@ -2476,6 +2591,7 @@ class ReadingApp {
                     <div class="book-card-top-row">
                         <span class="diff-badge ${diffClass}">${book.difficulty || 'Book'}</span>
                         ${book.isCloud ? `<span class="badge-tag">Uploaded</span>` : ''}
+                        ${bookmarkBadgeHtml}
                     </div>
                     <div class="book-card-title">${book.title}</div>
                     <div class="book-card-author">${book.author || 'Unknown Author'}${book.year ? ` (${book.year})` : ''}</div>
@@ -3397,6 +3513,706 @@ class ReadingApp {
         this.settings.maxWidth = maxW;
         document.documentElement.style.setProperty('--reader-max-width', `${maxW}px`);
         this.saveSettings();
+    }
+
+    // =========================================================================
+    // User Authentication & Cloud-Synced Reading Bookmarks
+    // =========================================================================
+
+    escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    sanitizeFirebaseKey(raw) {
+        return String(raw || '').replace(/[.#$\[\]\/]/g, '_');
+    }
+
+    normalizeUsernameKey(username) {
+        return String(username || '').trim().toLowerCase();
+    }
+
+    generateSalt() {
+        const bytes = new Uint8Array(16);
+        if (window.crypto && window.crypto.getRandomValues) {
+            window.crypto.getRandomValues(bytes);
+        } else {
+            for (let i = 0; i < bytes.length; i++) {
+                bytes[i] = Math.floor(Math.random() * 256);
+            }
+        }
+        return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async hashPassword(password, salt) {
+        const input = `${salt}:${password}`;
+        if (window.crypto && window.crypto.subtle) {
+            const data = new TextEncoder().encode(input);
+            const hashBuf = await window.crypto.subtle.digest('SHA-256', data);
+            return Array.from(new Uint8Array(hashBuf), b => b.toString(16).padStart(2, '0')).join('');
+        }
+        let h1 = 0xdeadbeef ^ input.length;
+        let h2 = 0x41c6ce57 ^ input.length;
+        for (let i = 0; i < input.length; i++) {
+            const ch = input.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+    }
+
+    getLocalUsersMap() {
+        try {
+            return JSON.parse(localStorage.getItem('reading_local_users') || '{}');
+        } catch (e) {
+            return {};
+        }
+    }
+
+    saveLocalUsersMap(map) {
+        try {
+            localStorage.setItem('reading_local_users', JSON.stringify(map));
+        } catch (e) {}
+    }
+
+    async restoreAuthSession() {
+        try {
+            const raw = localStorage.getItem('reading_auth_session');
+            if (!raw) {
+                this.updateAuthUI();
+                return;
+            }
+            const session = JSON.parse(raw);
+            if (!session || !session.key || !session.username) {
+                this.updateAuthUI();
+                return;
+            }
+            this.currentUser = { key: session.key, username: session.username };
+            this.loadUserBookmarksFromLocal();
+            this.updateAuthUI();
+            await this.syncUserFromCloud();
+        } catch (e) {
+            console.warn('Could not restore auth session:', e);
+            this.updateAuthUI();
+        }
+    }
+
+    openAuthModal(mode = 'login') {
+        this.closeAllDrawers();
+        this.setAuthError('');
+
+        if (this.currentUser) {
+            if (this.dom.authFormView) this.dom.authFormView.style.display = 'none';
+            if (this.dom.authAccountView) this.dom.authAccountView.style.display = 'block';
+            if (this.dom.authModalHeading) this.dom.authModalHeading.textContent = 'Account';
+            if (this.dom.authModalSubtext) this.dom.authModalSubtext.textContent = 'Your reading bookmarks sync automatically across devices.';
+            if (this.dom.authProfileAvatar) {
+                this.dom.authProfileAvatar.textContent = (this.currentUser.username || 'R').trim().charAt(0).toUpperCase();
+            }
+            if (this.dom.authProfileUsername) this.dom.authProfileUsername.textContent = this.currentUser.username;
+            if (this.dom.authProfileStats) {
+                const count = this.userBookmarks.length;
+                this.dom.authProfileStats.textContent = `${count} bookmark${count === 1 ? '' : 's'} saved`;
+            }
+        } else {
+            if (this.dom.authFormView) this.dom.authFormView.style.display = 'block';
+            if (this.dom.authAccountView) this.dom.authAccountView.style.display = 'none';
+            if (this.dom.authModalHeading) this.dom.authModalHeading.textContent = 'Account';
+            if (this.dom.authModalSubtext) this.dom.authModalSubtext.textContent = 'Log in to bookmark where you stopped reading and sync across devices.';
+            this.setAuthMode(mode);
+            setTimeout(() => this.dom.authUsernameInput?.focus(), 100);
+        }
+
+        this.dom.overlay?.classList.add('open');
+        this.dom.authModal?.classList.add('open');
+    }
+
+    setAuthMode(mode) {
+        this.authMode = mode === 'signup' ? 'signup' : 'login';
+        this.setAuthError('');
+        this.dom.authTabLogin?.classList.toggle('active', this.authMode === 'login');
+        this.dom.authTabSignup?.classList.toggle('active', this.authMode === 'signup');
+        if (this.dom.authSubmitLabel) {
+            this.dom.authSubmitLabel.textContent = this.authMode === 'signup' ? 'Create Account' : 'Log In';
+        }
+        if (this.dom.authPasswordInput) {
+            this.dom.authPasswordInput.autocomplete = this.authMode === 'signup' ? 'new-password' : 'current-password';
+        }
+    }
+
+    setAuthError(message) {
+        if (!this.dom.authErrorMsg) return;
+        if (message) {
+            this.dom.authErrorMsg.textContent = message;
+            this.dom.authErrorMsg.style.display = 'block';
+        } else {
+            this.dom.authErrorMsg.textContent = '';
+            this.dom.authErrorMsg.style.display = 'none';
+        }
+    }
+
+    async handleAuthSubmit() {
+        const rawUsername = this.dom.authUsernameInput?.value.trim() || '';
+        const password = this.dom.authPasswordInput?.value || '';
+
+        if (!/^[a-zA-Z0-9_-]{3,24}$/.test(rawUsername)) {
+            this.setAuthError('Username must be 3–24 characters using letters, numbers, underscores, or hyphens.');
+            return;
+        }
+        if (password.length < 4) {
+            this.setAuthError('Password must be at least 4 characters long.');
+            return;
+        }
+
+        const userKey = this.normalizeUsernameKey(rawUsername);
+        this.setAuthError('');
+        if (this.dom.authSubmitBtn) this.dom.authSubmitBtn.disabled = true;
+
+        try {
+            let existingUser = null;
+            let cloudAvailable = false;
+
+            if (db) {
+                try {
+                    const snap = await get(ref(db, `reading_users/${userKey}`));
+                    cloudAvailable = true;
+                    if (snap.exists()) {
+                        existingUser = snap.val();
+                    }
+                } catch (err) {
+                    console.warn('Firebase auth lookup fallback to local:', err);
+                }
+            }
+
+            if (!existingUser) {
+                const localUsers = this.getLocalUsersMap();
+                if (localUsers[userKey]) {
+                    existingUser = localUsers[userKey];
+                }
+            }
+
+            if (this.authMode === 'signup') {
+                if (existingUser) {
+                    this.setAuthError('That username is already taken. Switch to Log In or choose another username.');
+                    return;
+                }
+
+                const salt = this.generateSalt();
+                const passwordHash = await this.hashPassword(password, salt);
+                const newUserRecord = {
+                    username: rawUsername,
+                    salt,
+                    passwordHash,
+                    createdAt: Date.now()
+                };
+
+                const localUsers = this.getLocalUsersMap();
+                localUsers[userKey] = newUserRecord;
+                this.saveLocalUsersMap(localUsers);
+
+                if (db && cloudAvailable) {
+                    try {
+                        await set(ref(db, `reading_users/${userKey}`), newUserRecord);
+                    } catch (err) {
+                        console.warn('Firebase user create warning:', err);
+                    }
+                }
+
+                await this.completeLogin({ key: userKey, username: rawUsername }, true);
+            } else {
+                if (!existingUser) {
+                    this.setAuthError('No account found with that username. Switch to Create Account to sign up.');
+                    return;
+                }
+
+                const candidateHash = await this.hashPassword(password, existingUser.salt || '');
+                if (candidateHash !== existingUser.passwordHash) {
+                    this.setAuthError('Incorrect password. Please try again.');
+                    return;
+                }
+
+                await this.completeLogin({ key: userKey, username: existingUser.username || rawUsername }, false);
+            }
+        } catch (err) {
+            console.error('Auth error:', err);
+            this.setAuthError('Could not complete sign in. Please try again.');
+        } finally {
+            if (this.dom.authSubmitBtn) this.dom.authSubmitBtn.disabled = false;
+        }
+    }
+
+    async completeLogin(user, isNewAccount) {
+        this.currentUser = user;
+        try {
+            localStorage.setItem('reading_auth_session', JSON.stringify(user));
+        } catch (e) {}
+
+        if (this.dom.authPasswordInput) this.dom.authPasswordInput.value = '';
+        this.loadUserBookmarksFromLocal();
+        await this.syncUserFromCloud();
+        this.updateAuthUI();
+        this.closeAllDrawers();
+        this.checkAndShowResumeBanner();
+
+        if (this.dom.libraryModal?.classList.contains('open')) {
+            this.renderBookshelf();
+        }
+
+        this.showToast(
+            isNewAccount
+                ? `Welcome, ${user.username}. You can now save reading bookmarks.`
+                : `Welcome back, ${user.username}.`
+        );
+    }
+
+    signOut() {
+        if (typeof this._userSyncUnsubscribe === 'function') {
+            this._userSyncUnsubscribe();
+            this._userSyncUnsubscribe = null;
+        }
+        clearTimeout(this._progressSaveTimer);
+        this.currentUser = null;
+        this.userBookmarks = [];
+        this.userProgress = {};
+        try {
+            localStorage.removeItem('reading_auth_session');
+        } catch (e) {}
+        this.hideResumeBanner();
+        this.updateAuthUI();
+        if (this.dom.bookmarksDrawer?.classList.contains('open')) {
+            this.renderBookmarksDrawer();
+        }
+        if (this.dom.libraryModal?.classList.contains('open')) {
+            this.renderBookshelf();
+        }
+        this.showToast('Signed out');
+    }
+
+    updateAuthUI() {
+        const loggedIn = Boolean(this.currentUser);
+        if (this.dom.authBtn) {
+            this.dom.authBtn.classList.toggle('logged-in', loggedIn);
+            this.dom.authBtn.title = loggedIn
+                ? `Signed in as ${this.currentUser.username}`
+                : 'Log in to save bookmarks';
+        }
+        if (this.dom.authDot) {
+            this.dom.authDot.style.display = loggedIn ? 'inline-block' : 'none';
+        }
+        if (this.dom.authBtnText) {
+            this.dom.authBtnText.textContent = loggedIn ? this.currentUser.username : 'Log In';
+        }
+        if (this.dom.bookmarkCountBadge) {
+            this.dom.bookmarkCountBadge.textContent = loggedIn ? this.userBookmarks.length : 0;
+        }
+    }
+
+    loadUserBookmarksFromLocal() {
+        if (!this.currentUser) return;
+        try {
+            const rawBm = localStorage.getItem(`reading_user_bookmarks_${this.currentUser.key}`);
+            this.userBookmarks = rawBm ? JSON.parse(rawBm) : [];
+        } catch (e) {
+            this.userBookmarks = [];
+        }
+        try {
+            const rawProg = localStorage.getItem(`reading_user_progress_${this.currentUser.key}`);
+            this.userProgress = rawProg ? JSON.parse(rawProg) : {};
+        } catch (e) {
+            this.userProgress = {};
+        }
+    }
+
+    saveUserBookmarksToLocal() {
+        if (!this.currentUser) return;
+        try {
+            localStorage.setItem(`reading_user_bookmarks_${this.currentUser.key}`, JSON.stringify(this.userBookmarks));
+            localStorage.setItem(`reading_user_progress_${this.currentUser.key}`, JSON.stringify(this.userProgress));
+        } catch (e) {}
+    }
+
+    async syncUserFromCloud() {
+        if (!db || !this.currentUser) return;
+        const userKey = this.currentUser.key;
+
+        if (typeof this._userSyncUnsubscribe === 'function') {
+            this._userSyncUnsubscribe();
+            this._userSyncUnsubscribe = null;
+        }
+
+        const applyCloudUserData = (val) => {
+            if (!val) return;
+            if (val.bookmarks && typeof val.bookmarks === 'object') {
+                this.userBookmarks = Object.values(val.bookmarks)
+                    .filter(Boolean)
+                    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            } else {
+                this.userBookmarks = [];
+            }
+
+            if (val.progress && typeof val.progress === 'object') {
+                this.userProgress = val.progress;
+            } else {
+                this.userProgress = {};
+            }
+
+            this.saveUserBookmarksToLocal();
+            this.updateAuthUI();
+
+            if (this.dom.bookmarksDrawer?.classList.contains('open')) {
+                this.renderBookmarksDrawer();
+            }
+            if (this.dom.libraryModal?.classList.contains('open')) {
+                this.renderBookshelf();
+            }
+        };
+
+        try {
+            const snap = await get(ref(db, `reading_users/${userKey}`));
+            if (snap.exists()) {
+                applyCloudUserData(snap.val());
+            }
+
+            this._userSyncUnsubscribe = onValue(ref(db, `reading_users/${userKey}`), (snapshot) => {
+                if (snapshot.exists()) {
+                    applyCloudUserData(snapshot.val());
+                }
+            });
+        } catch (err) {
+            console.warn('Cloud bookmark sync warning:', err);
+        }
+    }
+
+    getReadableBlockElements() {
+        if (!this.dom.bodyContent) return [];
+        return Array.from(this.dom.bodyContent.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, figure'));
+    }
+
+    captureCurrentReadingPosition() {
+        if (!this.currentBook) return null;
+
+        const chap = this.currentBook.chapters?.[this.currentChapterIndex];
+        const scrollH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const scrollPercent = Math.min(1, Math.max(0, window.scrollY / scrollH));
+
+        const blocks = this.getReadableBlockElements();
+        let paragraphIndex = 0;
+        let snippet = '';
+
+        for (let i = 0; i < blocks.length; i++) {
+            const rect = blocks[i].getBoundingClientRect();
+            if (rect.bottom > 90) {
+                paragraphIndex = i;
+                snippet = (blocks[i].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+                break;
+            }
+        }
+
+        if (!snippet && blocks.length > 0) {
+            paragraphIndex = blocks.length - 1;
+            snippet = (blocks[paragraphIndex].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+        }
+
+        return {
+            bookId: this.currentBook.id,
+            bookTitle: this.currentBook.title,
+            isWebArticle: Boolean(this.currentBook.isWebArticle),
+            webLang: this.currentBook.language || 'de',
+            chapterIndex: this.currentChapterIndex,
+            chapterTitle: chap ? chap.title : `Chapter ${this.currentChapterIndex + 1}`,
+            paragraphIndex,
+            scrollPercent: Number(scrollPercent.toFixed(4)),
+            scrollY: Math.round(window.scrollY),
+            snippet,
+            updatedAt: Date.now()
+        };
+    }
+
+    async saveCurrentBookmark(note = '') {
+        if (!this.currentUser) {
+            this.openAuthModal('login');
+            this.showToast('Please log in to save bookmarks');
+            return;
+        }
+        if (!this.currentBook) return;
+
+        const pos = this.captureCurrentReadingPosition();
+        if (!pos) return;
+
+        const bookmark = {
+            ...pos,
+            id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            note: note.trim()
+        };
+
+        this.userBookmarks.unshift(bookmark);
+        const safeBookKey = this.sanitizeFirebaseKey(pos.bookId);
+        this.userProgress[safeBookKey] = pos;
+        this.saveUserBookmarksToLocal();
+        this.updateAuthUI();
+
+        if (this.dom.bookmarkNoteInput) {
+            this.dom.bookmarkNoteInput.value = '';
+        }
+
+        if (db) {
+            try {
+                await set(ref(db, `reading_users/${this.currentUser.key}/bookmarks/${bookmark.id}`), bookmark);
+                await set(ref(db, `reading_users/${this.currentUser.key}/progress/${safeBookKey}`), pos);
+            } catch (err) {
+                console.warn('Could not sync bookmark to Firebase:', err);
+            }
+        }
+
+        this.renderBookmarksDrawer();
+        this.showToast(`Bookmarked "${bookmark.chapterTitle}" (${Math.round(bookmark.scrollPercent * 100)}%)`);
+    }
+
+    async deleteBookmark(bookmarkId) {
+        if (!this.currentUser) return;
+        this.userBookmarks = this.userBookmarks.filter(b => b.id !== bookmarkId);
+        this.saveUserBookmarksToLocal();
+        this.updateAuthUI();
+        this.renderBookmarksDrawer();
+
+        if (db) {
+            try {
+                await remove(ref(db, `reading_users/${this.currentUser.key}/bookmarks/${bookmarkId}`));
+            } catch (err) {
+                console.warn('Could not delete bookmark from Firebase:', err);
+            }
+        }
+        this.showToast('Bookmark removed');
+    }
+
+    scheduleAutoSaveProgress() {
+        if (!this.currentUser || !this.currentBook || this.currentBook.isWebArticle) return;
+        clearTimeout(this._progressSaveTimer);
+        this._progressSaveTimer = setTimeout(async () => {
+            if (!this.currentUser || !this.currentBook || this.currentBook.isWebArticle) return;
+            const pos = this.captureCurrentReadingPosition();
+            if (!pos) return;
+            const safeBookKey = this.sanitizeFirebaseKey(pos.bookId);
+            this.userProgress[safeBookKey] = pos;
+            this.saveUserBookmarksToLocal();
+
+            if (db) {
+                try {
+                    await set(ref(db, `reading_users/${this.currentUser.key}/progress/${safeBookKey}`), pos);
+                } catch (err) {
+                    // Silent fail on background progress sync
+                }
+            }
+        }, 1800);
+    }
+
+    getBestSavedSpotForBook(bookId) {
+        if (!this.currentUser || !bookId) return null;
+        const latestBookmark = this.userBookmarks.find(b => b.bookId === bookId);
+        const safeBookKey = this.sanitizeFirebaseKey(bookId);
+        const autoProg = this.userProgress[safeBookKey] || null;
+
+        if (latestBookmark && autoProg) {
+            return (latestBookmark.updatedAt || 0) >= (autoProg.updatedAt || 0) ? latestBookmark : autoProg;
+        }
+        return latestBookmark || autoProg;
+    }
+
+    checkAndShowResumeBanner() {
+        if (!this.currentUser || !this.currentBook) {
+            this.hideResumeBanner();
+            return;
+        }
+
+        const spot = this.getBestSavedSpotForBook(this.currentBook.id);
+        if (!spot) {
+            this.hideResumeBanner();
+            return;
+        }
+
+        const isMeaningfulSpot =
+            spot.chapterIndex !== this.currentChapterIndex ||
+            (spot.paragraphIndex || 0) > 1 ||
+            (spot.scrollPercent || 0) > 0.04;
+
+        if (!isMeaningfulSpot) {
+            this.hideResumeBanner();
+            return;
+        }
+
+        this._pendingResumeTarget = spot;
+        const pct = Math.round((spot.scrollPercent || 0) * 100);
+        if (this.dom.resumeBannerTitle) {
+            this.dom.resumeBannerTitle.textContent = spot.note
+                ? `Bookmark: ${spot.note}`
+                : 'Continue where you stopped';
+        }
+        if (this.dom.resumeBannerDetail) {
+            const snippetPart = spot.snippet ? ` — "${spot.snippet.slice(0, 55)}..."` : '';
+            this.dom.resumeBannerDetail.textContent = `${spot.chapterTitle || `Chapter ${(spot.chapterIndex || 0) + 1}`} · ${pct}%${snippetPart}`;
+        }
+        if (this.dom.resumeBanner) {
+            this.dom.resumeBanner.style.display = 'flex';
+        }
+    }
+
+    hideResumeBanner() {
+        this._pendingResumeTarget = null;
+        if (this.dom.resumeBanner) {
+            this.dom.resumeBanner.style.display = 'none';
+        }
+    }
+
+    async jumpToBookmark(bookmark) {
+        if (!bookmark) return;
+        this.closeAllDrawers();
+        this.hideResumeBanner();
+
+        try {
+            if (bookmark.isWebArticle) {
+                await this.loadWikipediaArticle(bookmark.bookTitle, bookmark.webLang || 'de');
+                if (typeof bookmark.chapterIndex === 'number' && bookmark.chapterIndex !== this.currentChapterIndex) {
+                    this.renderChapter(bookmark.chapterIndex, { skipScrollTop: true });
+                }
+            } else if (!this.currentBook || this.currentBook.id !== bookmark.bookId) {
+                await this.loadBook(bookmark.bookId, bookmark.chapterIndex || 0, {
+                    skipScrollTop: true,
+                    skipResumePrompt: true
+                });
+            } else if (this.currentChapterIndex !== (bookmark.chapterIndex || 0)) {
+                this.renderChapter(bookmark.chapterIndex || 0, { skipScrollTop: true });
+            }
+
+            this.restoreReadingPosition(bookmark);
+            const pct = Math.round((bookmark.scrollPercent || 0) * 100);
+            this.showToast(`Returned to "${bookmark.chapterTitle || 'saved spot'}" (${pct}%)`);
+        } catch (err) {
+            console.error('Failed to jump to bookmark:', err);
+            this.showToast('Could not jump to that bookmark.');
+        }
+    }
+
+    restoreReadingPosition(pos) {
+        if (!pos) return;
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                const blocks = this.getReadableBlockElements();
+                if (typeof pos.paragraphIndex === 'number' && blocks[pos.paragraphIndex]) {
+                    const targetEl = blocks[pos.paragraphIndex];
+                    const topOffset = targetEl.getBoundingClientRect().top + window.scrollY - 96;
+                    window.scrollTo({ top: Math.max(0, topOffset), behavior: 'smooth' });
+                    targetEl.classList.remove('bookmark-target-highlight');
+                    void targetEl.offsetWidth;
+                    targetEl.classList.add('bookmark-target-highlight');
+                    setTimeout(() => targetEl.classList.remove('bookmark-target-highlight'), 2600);
+                } else if (typeof pos.scrollPercent === 'number') {
+                    const scrollH = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                    window.scrollTo({ top: Math.round(pos.scrollPercent * scrollH), behavior: 'smooth' });
+                }
+                this.updateProgressBar();
+            }, 90);
+        });
+    }
+
+    renderBookmarksDrawer() {
+        const isLoggedIn = Boolean(this.currentUser);
+        if (this.dom.bookmarksGuestState) {
+            this.dom.bookmarksGuestState.style.display = isLoggedIn ? 'none' : 'block';
+        }
+        if (this.dom.bookmarksUserState) {
+            this.dom.bookmarksUserState.style.display = isLoggedIn ? 'block' : 'none';
+        }
+        if (!isLoggedIn) return;
+
+        if (this.dom.bookmarksUserName) {
+            this.dom.bookmarksUserName.textContent = this.currentUser.username;
+        }
+
+        const currentPos = this.captureCurrentReadingPosition();
+        if (currentPos) {
+            const pct = Math.round((currentPos.scrollPercent || 0) * 100);
+            if (this.dom.bookmarkCurrentPercent) {
+                this.dom.bookmarkCurrentPercent.textContent = `${pct}%`;
+            }
+            if (this.dom.bookmarkCurrentLocation) {
+                this.dom.bookmarkCurrentLocation.textContent = `${currentPos.bookTitle} — ${currentPos.chapterTitle}`;
+            }
+            if (this.dom.bookmarkCurrentSnippet) {
+                this.dom.bookmarkCurrentSnippet.textContent = currentPos.snippet
+                    ? `"${currentPos.snippet}..."`
+                    : 'Top of chapter';
+            }
+        }
+
+        if (!this.dom.bookmarksList) return;
+        this.dom.bookmarksList.innerHTML = '';
+
+        if (this.userBookmarks.length === 0) {
+            this.dom.bookmarksList.innerHTML = `
+                <div class="empty-state" style="padding: 2rem 0.5rem;">
+                    <p>No bookmarks saved yet.</p>
+                    <p style="font-size: 0.78rem; margin-top: 0.35rem;">Use "Bookmark This Spot" above to mark your exact passage and return anytime.</p>
+                </div>
+            `;
+            return;
+        }
+
+        const currentBookId = this.currentBook?.id;
+        const currentBookBms = this.userBookmarks.filter(b => b.bookId === currentBookId);
+        const otherBookBms = this.userBookmarks.filter(b => b.bookId !== currentBookId);
+
+        const renderSection = (title, items) => {
+            if (items.length === 0) return;
+            const heading = document.createElement('div');
+            heading.className = 'bookmarks-section-title';
+            heading.textContent = title;
+            this.dom.bookmarksList.appendChild(heading);
+
+            items.forEach(bm => {
+                const card = document.createElement('div');
+                card.className = 'bookmark-card';
+                const pct = Math.round((bm.scrollPercent || 0) * 100);
+                const dateStr = bm.updatedAt
+                    ? new Date(bm.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : '';
+
+                card.innerHTML = `
+                    <div class="bookmark-card-top">
+                        <div>
+                            <div class="bookmark-card-book">${this.escapeHtml(bm.bookTitle)}</div>
+                            <div class="bookmark-card-chapter">${this.escapeHtml(bm.chapterTitle)} · ${pct}%</div>
+                        </div>
+                        <button class="popup-mini-btn bookmark-del-btn" title="Remove bookmark" type="button">✕</button>
+                    </div>
+                    ${bm.note ? `<div class="bookmark-card-note">${this.escapeHtml(bm.note)}</div>` : ''}
+                    ${bm.snippet ? `<div class="bookmark-card-snippet">"${this.escapeHtml(bm.snippet)}..."</div>` : ''}
+                    <div class="bookmark-card-meta">
+                        <span>${this.escapeHtml(dateStr)}</span>
+                        <span class="bookmark-card-jump">Jump to spot →</span>
+                    </div>
+                `;
+
+                card.querySelector('.bookmark-del-btn')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.deleteBookmark(bm.id);
+                });
+
+                card.addEventListener('click', () => {
+                    this.jumpToBookmark(bm);
+                });
+
+                this.dom.bookmarksList.appendChild(card);
+            });
+        };
+
+        renderSection('This Book', currentBookBms);
+        renderSection(currentBookBms.length > 0 ? 'Other Books' : 'Saved Bookmarks', otherBookBms);
     }
 
     showToast(message) {
