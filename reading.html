@@ -46,12 +46,22 @@
 
                 <div class="top-bar-right">
                     <span id="reader-lang-badge" class="badge-tag">German → English</span>
+                    <button id="reader-bookmark-btn" class="reader-icon-btn" title="Reading Bookmarks">
+                        <span>🔖</span>
+                        <span class="btn-label-hide-sm">Bookmarks</span>
+                        <span id="reader-bookmark-count" class="badge-tag" style="padding: 0.1rem 0.35rem; margin-left: 2px;">0</span>
+                    </button>
                     <button id="reader-vocab-btn" class="reader-icon-btn" title="Saved Vocabulary">
-                        <span>⭐ Vocab</span>
+                        <span>⭐</span>
+                        <span class="btn-label-hide-sm">Vocab</span>
                         <span id="reader-vocab-count" class="badge-tag" style="padding: 0.1rem 0.35rem; margin-left: 2px;">0</span>
                     </button>
                     <button id="reader-settings-btn" class="reader-icon-btn" title="Reading Appearance & Themes">
                         <span>⚙️ Aa</span>
+                    </button>
+                    <button id="reader-auth-btn" class="reader-icon-btn auth-btn" title="Log in to save bookmarks">
+                        <span id="reader-auth-btn-icon">👤</span>
+                        <span id="reader-auth-btn-text">Log In</span>
                     </button>
                 </div>
             </header>
@@ -83,6 +93,23 @@
             <!-- Scroll Reading Progress Indicator -->
             <div class="reader-progress-container">
                 <div id="reader-progress-bar" class="reader-progress-bar"></div>
+            </div>
+
+            <!-- Resume Where You Stopped Reading Banner -->
+            <div id="reader-resume-banner" class="reader-resume-banner" style="display: none;">
+                <div class="resume-banner-info">
+                    <span class="resume-banner-icon">🔖</span>
+                    <div class="resume-banner-text">
+                        <strong id="resume-banner-title">Welcome back!</strong>
+                        <span id="resume-banner-detail">Chapter 1 • 0%</span>
+                    </div>
+                </div>
+                <div class="resume-banner-actions">
+                    <button id="resume-banner-jump-btn" class="reader-icon-btn primary" type="button" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">
+                        <span>Jump to Spot →</span>
+                    </button>
+                    <button id="resume-banner-dismiss-btn" class="reader-icon-btn" type="button" title="Dismiss" style="padding: 0.35rem 0.55rem; font-size: 0.8rem;">✕</button>
+                </div>
             </div>
 
             <!-- Main Reader Viewport -->
@@ -246,6 +273,52 @@
                 </div>
             </aside>
 
+            <!-- Reading Bookmarks Drawer (Right) -->
+            <aside id="reader-bookmarks-drawer" class="reader-drawer drawer-right">
+                <div class="drawer-header">
+                    <div class="drawer-title">🔖 Reading Bookmarks</div>
+                    <button class="reader-icon-btn drawer-close-btn">✕</button>
+                </div>
+                <div class="drawer-body">
+                    <!-- Logged-out prompt -->
+                    <div id="bookmarks-guest-state" class="bookmarks-guest-card" style="display: none;">
+                        <div class="empty-icon">🔐</div>
+                        <h3>Sign in to Save Bookmarks</h3>
+                        <p>Log in or create an account to bookmark where you stopped reading and return to the exact spot from any device.</p>
+                        <button id="bookmarks-open-login-btn" class="reader-icon-btn primary" type="button" style="width: 100%; justify-content: center; margin-top: 0.75rem;">
+                            <span>👤 Log In / Create Account</span>
+                        </button>
+                    </div>
+
+                    <!-- Logged-in content -->
+                    <div id="bookmarks-user-state">
+                        <div class="bookmark-account-strip">
+                            <span>Signed in as <strong id="bookmarks-user-name">Reader</strong></span>
+                            <button id="bookmarks-logout-btn" class="bookmark-link-btn" type="button">Sign Out</button>
+                        </div>
+
+                        <!-- Save Current Reading Position Card -->
+                        <div class="bookmark-create-card">
+                            <div class="bookmark-create-header">
+                                <span class="bookmark-create-label">Current Reading Spot</span>
+                                <span id="bookmark-current-percent" class="badge-tag">0%</span>
+                            </div>
+                            <div id="bookmark-current-location" class="bookmark-current-location">Chapter 1</div>
+                            <div id="bookmark-current-snippet" class="bookmark-current-snippet"></div>
+                            <input type="text" id="bookmark-note-input" class="vocab-search-input" style="margin-bottom: 0.65rem;" placeholder="Optional note (e.g. Stopped before dinner)...">
+                            <button id="bookmark-save-current-btn" class="reader-icon-btn primary" type="button" style="width: 100%; justify-content: center;">
+                                <span>🔖 Bookmark Where I Stopped</span>
+                            </button>
+                        </div>
+
+                        <!-- Saved Bookmarks List -->
+                        <div id="reader-bookmarks-list" class="bookmarks-list">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
             <!-- Book Library Modal -->
             <div id="reader-library-modal" class="library-modal-overlay">
                 <div class="library-modal">
@@ -378,6 +451,64 @@
                         <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
                             <button class="reader-icon-btn drawer-close-btn" type="button">Cancel</button>
                             <button id="paste-book-submit-btn" class="reader-icon-btn primary" type="button">📖 Start Reading</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Login / Create Account Modal -->
+            <div id="reader-auth-modal" class="library-modal-overlay">
+                <div class="library-modal auth-modal">
+                    <div class="library-header">
+                        <div class="library-title-group">
+                            <h2 id="auth-modal-heading">👤 Reader Account</h2>
+                            <p id="auth-modal-subtext">Log in to bookmark where you stopped reading and sync across devices.</p>
+                        </div>
+                        <button class="reader-icon-btn drawer-close-btn">✕</button>
+                    </div>
+                    <div class="library-body" style="gap: 1.1rem;">
+                        <!-- Logged-out Login / Signup Form -->
+                        <div id="auth-form-view">
+                            <div class="auth-tabs">
+                                <button id="auth-tab-login" class="auth-tab-btn active" type="button">Log In</button>
+                                <button id="auth-tab-signup" class="auth-tab-btn" type="button">Create Account</button>
+                            </div>
+                            <form id="reader-auth-form" class="auth-form" autocomplete="on">
+                                <div class="auth-field">
+                                    <label for="auth-username-input">Username</label>
+                                    <input type="text" id="auth-username-input" class="gutenberg-input" placeholder="e.g. alex_reader" minlength="3" maxlength="24" autocomplete="username" required>
+                                </div>
+                                <div class="auth-field">
+                                    <label for="auth-password-input">Password</label>
+                                    <input type="password" id="auth-password-input" class="gutenberg-input" placeholder="At least 4 characters" minlength="4" maxlength="64" autocomplete="current-password" required>
+                                </div>
+                                <div id="auth-error-msg" class="auth-error-msg" style="display: none;"></div>
+                                <button id="auth-submit-btn" class="reader-icon-btn primary" type="submit" style="width: 100%; justify-content: center; padding: 0.7rem;">
+                                    <span id="auth-submit-label">Log In</span>
+                                </button>
+                            </form>
+                            <div class="auth-helper-note">
+                                Your bookmarks and reading positions are saved to your account so you can pick up right where you stopped on any device.
+                            </div>
+                        </div>
+
+                        <!-- Logged-in Account Summary View -->
+                        <div id="auth-account-view" style="display: none;">
+                            <div class="auth-profile-card">
+                                <div class="auth-avatar">👤</div>
+                                <div class="auth-profile-info">
+                                    <div id="auth-profile-username" class="auth-profile-username">Reader</div>
+                                    <div id="auth-profile-stats" class="auth-profile-stats">0 bookmarks saved</div>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 0.6rem; margin-top: 1rem;">
+                                <button id="auth-view-bookmarks-btn" class="reader-icon-btn primary" type="button" style="flex: 1; justify-content: center;">
+                                    <span>🔖 View Bookmarks</span>
+                                </button>
+                                <button id="auth-signout-btn" class="reader-icon-btn" type="button" style="color: var(--read-danger);">
+                                    <span>Sign Out</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

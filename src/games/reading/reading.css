@@ -120,7 +120,7 @@
     color: var(--read-text);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     position: relative;
-    overflow-x: hidden;
+    overflow-x: clip;
     transition: background-color 0.3s ease, color 0.3s ease;
 }
 
@@ -143,11 +143,11 @@
     -webkit-backdrop-filter: blur(16px);
     background: rgba(15, 23, 42, 0.85);
     border-bottom: 1px solid var(--read-border);
-    padding: 0.65rem 1.25rem;
+    padding: 0.65rem 1rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.75rem;
     transition: background 0.3s ease, border-color 0.3s ease;
 }
 
@@ -168,39 +168,41 @@
 .top-bar-right {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
+    flex-shrink: 0;
 }
 
 .top-bar-center {
-    flex: 1;
+    flex: 1 1 0%;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
     min-width: 0;
+    overflow: hidden;
+    padding: 0 0.25rem;
     cursor: pointer;
 }
 
 .reader-book-title {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 400px;
+    max-width: 100%;
     letter-spacing: -0.01em;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    display: block;
 }
 
 .reader-chapter-sub {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     color: var(--read-text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 350px;
+    max-width: 100%;
+    display: block;
 }
 
 /* Standard Reader Icon Buttons */
@@ -209,13 +211,14 @@
     border: 1px solid var(--read-border);
     color: var(--read-text);
     border-radius: 8px;
-    padding: 0.45rem 0.75rem;
-    font-size: 0.88rem;
+    padding: 0.42rem 0.65rem;
+    font-size: 0.84rem;
     font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
+    white-space: nowrap;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     user-select: none;
 }
@@ -1523,3 +1526,417 @@
     background: rgba(255, 255, 255, 0.05);
     font-weight: 700;
 }
+
+/* ==========================================================================
+   Login / Account Modal & Reading Bookmarks Styles
+   ========================================================================== */
+
+.reader-icon-btn.auth-btn.logged-in {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.12);
+}
+
+.reader-icon-btn.auth-btn.logged-in:hover {
+    background: rgba(16, 185, 129, 0.22);
+}
+
+/* Resume Reading Banner */
+.reader-resume-banner {
+    max-width: var(--reader-max-width);
+    width: calc(100% - 2rem);
+    margin: 1rem auto 0;
+    padding: 0.75rem 1rem;
+    background: var(--read-surface);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+}
+
+.resume-banner-info {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+}
+
+.resume-banner-icon {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.resume-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.resume-banner-text strong {
+    font-size: 0.88rem;
+    color: var(--read-text);
+}
+
+.resume-banner-text span {
+    font-size: 0.78rem;
+    color: var(--read-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.resume-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+/* Auth Modal */
+.auth-modal {
+    width: 440px;
+}
+
+.auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+    background: var(--read-bg);
+    padding: 0.3rem;
+    border-radius: 10px;
+    border: 1px solid var(--read-border);
+    margin-bottom: 1rem;
+}
+
+.auth-tab-btn {
+    background: transparent;
+    border: none;
+    color: var(--read-text-muted);
+    padding: 0.5rem 0.75rem;
+    border-radius: 7px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.auth-tab-btn.active {
+    background: var(--read-primary);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(139, 92, 246, 0.35);
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.auth-field label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--read-text-muted);
+}
+
+.auth-error-msg {
+    font-size: 0.82rem;
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 8px;
+    padding: 0.55rem 0.75rem;
+}
+
+.theme-light .auth-error-msg,
+.theme-sepia .auth-error-msg {
+    color: #b91c1c;
+}
+
+.auth-helper-note {
+    margin-top: 0.9rem;
+    font-size: 0.78rem;
+    color: var(--read-text-muted);
+    line-height: 1.5;
+    text-align: center;
+}
+
+.auth-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 1rem;
+    background: var(--read-bg);
+    border: 1px solid var(--read-border);
+    border-radius: 12px;
+}
+
+.auth-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--read-primary), var(--read-accent));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    flex-shrink: 0;
+}
+
+.auth-profile-username {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--read-text);
+}
+
+.auth-profile-stats {
+    font-size: 0.82rem;
+    color: var(--read-text-muted);
+    margin-top: 0.15rem;
+}
+
+/* Bookmarks Drawer */
+.bookmarks-guest-card {
+    text-align: center;
+    padding: 1.5rem 1rem;
+    background: var(--read-bg);
+    border: 1px solid var(--read-border);
+    border-radius: 14px;
+}
+
+.bookmarks-guest-card h3 {
+    font-size: 1.05rem;
+    font-weight: 800;
+    margin-bottom: 0.45rem;
+    color: var(--read-text);
+}
+
+.bookmarks-guest-card p {
+    font-size: 0.84rem;
+    color: var(--read-text-muted);
+    line-height: 1.5;
+}
+
+.bookmark-account-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: var(--read-text-muted);
+    margin-bottom: 0.9rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--read-border);
+}
+
+.bookmark-account-strip strong {
+    color: var(--read-text);
+}
+
+.bookmark-link-btn {
+    background: none;
+    border: none;
+    color: var(--read-danger);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+}
+
+.bookmark-link-btn:hover {
+    text-decoration: underline;
+}
+
+.bookmark-create-card {
+    background: var(--read-bg);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    border-radius: 12px;
+    padding: 0.95rem;
+    margin-bottom: 1.25rem;
+}
+
+.bookmark-create-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.35rem;
+}
+
+.bookmark-create-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--read-text-muted);
+}
+
+.bookmark-current-location {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--read-text);
+    margin-bottom: 0.3rem;
+}
+
+.bookmark-current-snippet {
+    font-size: 0.78rem;
+    font-style: italic;
+    color: var(--read-text-muted);
+    margin-bottom: 0.7rem;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.bookmarks-section-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--read-text-muted);
+    margin: 0.9rem 0 0.5rem;
+}
+
+.bookmarks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.bookmark-card {
+    background: var(--read-bg);
+    border: 1px solid var(--read-border);
+    border-radius: 10px;
+    padding: 0.85rem 0.95rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    transition: all 0.18s ease;
+}
+
+.bookmark-card:hover {
+    border-color: var(--read-primary);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.bookmark-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.bookmark-card-book {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--read-text);
+    line-height: 1.3;
+}
+
+.bookmark-card-chapter {
+    font-size: 0.8rem;
+    color: var(--read-primary);
+    font-weight: 600;
+}
+
+.bookmark-card-snippet {
+    font-size: 0.78rem;
+    color: var(--read-text-muted);
+    font-style: italic;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.bookmark-card-note {
+    font-size: 0.78rem;
+    color: var(--read-gold);
+    font-weight: 600;
+}
+
+.bookmark-card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--read-text-muted);
+    margin-top: 0.2rem;
+}
+
+/* Highlight pulse when returning to a bookmarked paragraph */
+.bookmark-target-highlight {
+    animation: bookmarkPulse 2.4s ease-out;
+    border-radius: 6px;
+}
+
+@keyframes bookmarkPulse {
+    0% {
+        background-color: rgba(139, 92, 246, 0.35);
+        box-shadow: 0 0 0 6px rgba(139, 92, 246, 0.25);
+    }
+    70% {
+        background-color: rgba(139, 92, 246, 0.15);
+        box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.1);
+    }
+    100% {
+        background-color: transparent;
+        box-shadow: none;
+    }
+}
+
+.book-card-bookmark-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.18rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(139, 92, 246, 0.18);
+    color: var(--read-primary);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+.vocab-search-input,
+.gutenberg-input,
+.bookmark-create-card,
+.bookmark-create-card *,
+.auth-modal * {
+    box-sizing: border-box;
+}
+
+#reader-auth-btn-text {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 1360px) {
+    #reader-lang-badge {
+        display: none;
+    }
+}
+
+@media (max-width: 980px) {
+    .btn-label-hide-sm {
+        display: none;
+    }
+}
+
