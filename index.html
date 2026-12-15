@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
     <!-- Reading Stylesheet -->
-    <link rel="stylesheet" href="src/games/reading/reading.css?v=20261215">
+    <link rel="stylesheet" href="src/games/reading/reading.css?v=20261215b">
     <!-- JSZip for in-browser EPUB parsing -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
@@ -280,6 +280,21 @@
                         </div>
                     </div>
 
+                    <!-- Book & Voice Language -->
+                    <div class="settings-section">
+                        <label class="settings-label" for="settings-book-lang-select">Book &amp; Voice Language</label>
+                        <select id="settings-book-lang-select" class="reader-input settings-lang-select">
+                            <option value="en">English (EN)</option>
+                            <option value="de">German (DE)</option>
+                            <option value="fr">French (FR)</option>
+                            <option value="es">Spanish (ES)</option>
+                            <option value="it">Italian (IT)</option>
+                            <option value="ru">Russian (RU)</option>
+                            <option value="nl">Dutch (NL)</option>
+                            <option value="ja">Japanese (JA)</option>
+                        </select>
+                    </div>
+
                     <!-- Target Translation Language -->
                     <div class="settings-section">
                         <label class="settings-label" for="settings-target-lang-select">Translate To</label>
@@ -529,6 +544,16 @@
                         <div class="voice-status-group">
                             <span id="voice-status-indicator" class="voice-status-indicator"></span>
                             <span id="voice-status-text" class="voice-status-text">Ready</span>
+                            <select id="voice-lang-select" class="voice-lang-select" title="Switch voice & book language">
+                                <option value="en">EN</option>
+                                <option value="de">DE</option>
+                                <option value="fr">FR</option>
+                                <option value="es">ES</option>
+                                <option value="it">IT</option>
+                                <option value="ru">RU</option>
+                                <option value="nl">NL</option>
+                                <option value="ja">JA</option>
+                            </select>
                             <span id="voice-lang-badge" class="badge-tag">Google Voice</span>
                         </div>
                         <div id="voice-text-preview" class="voice-text-preview">Click any word in the book to start listening</div>
@@ -566,7 +591,7 @@
     </div>
 
     <!-- Application Script -->
-    <script type="module" src="src/games/reading/reading.js?v=20261215"></script>
+    <script type="module" src="src/games/reading/reading.js?v=20261215b"></script>
     <script>
         // Filter buttons in library modal
         document.addEventListener('click', (e) => {

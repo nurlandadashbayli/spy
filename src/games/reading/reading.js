@@ -153,6 +153,7 @@ class ReadingApp {
             voiceStatusIndicator: document.getElementById('voice-status-indicator'),
             voiceStatusText: document.getElementById('voice-status-text'),
             voiceLangBadge: document.getElementById('voice-lang-badge'),
+            voiceLangSelect: document.getElementById('voice-lang-select'),
             voiceTextPreview: document.getElementById('voice-text-preview'),
             voicePrevBtn: document.getElementById('voice-prev-btn'),
             voicePlayPauseBtn: document.getElementById('voice-play-pause-btn'),
@@ -163,6 +164,7 @@ class ReadingApp {
             voiceSpeedVal: document.getElementById('voice-speed-val'),
             settingsVoiceSpeedSlider: document.getElementById('settings-voice-speed-slider'),
             settingsVoiceSpeedVal: document.getElementById('settings-voice-speed-val'),
+            bookLangSelect: document.getElementById('settings-book-lang-select'),
             targetLangSelect: document.getElementById('settings-target-lang-select'),
 
             // Drawers & Modals
@@ -472,7 +474,13 @@ class ReadingApp {
         this.dom.bookmarkBtn?.addEventListener('click', () => this.openDrawer('bookmarks'));
         this.dom.langBadgeEl?.addEventListener('click', () => {
             this.openDrawer('settings');
-            setTimeout(() => this.dom.targetLangSelect?.focus(), 160);
+            setTimeout(() => this.dom.bookLangSelect?.focus(), 160);
+        });
+        this.dom.bookLangSelect?.addEventListener('change', (e) => {
+            this.setBookLanguage(e.target.value);
+        });
+        this.dom.voiceLangSelect?.addEventListener('change', (e) => {
+            this.setBookLanguage(e.target.value);
         });
         this.dom.targetLangSelect?.addEventListener('change', (e) => {
             this.setTargetLanguage(e.target.value);
@@ -677,31 +685,43 @@ class ReadingApp {
                 throw new Error(`Book "${bookId}" not found in assets, local storage, or cloud library.`);
             }
 
-            // Auto-detect book language if missing or verify EPUB metadata when tagged 'en'
-            const detected = this.detectBookLanguage(bookData.chapters, bookData.language || 'de');
-            if (!bookData.language || (bookData.language === 'en' && detected.code !== 'en')) {
-                bookData.language = detected.code;
-                bookData.languageName = detected.name;
-                // Persist corrected language to local storage and cloud if it's a custom/uploaded book
-                try {
-                    const localCustom = JSON.parse(localStorage.getItem('reading_custom_books') || '{}');
-                    if (localCustom[bookId]) {
-                        localCustom[bookId].language = detected.code;
-                        localCustom[bookId].languageName = detected.name;
-                        localStorage.setItem('reading_custom_books', JSON.stringify(localCustom));
-                    }
-                    const manifestEntry = this.booksManifest.find(b => b.id === bookId);
-                    if (manifestEntry) {
-                        manifestEntry.language = detected.code;
-                        manifestEntry.languageName = detected.name;
-                    }
-                    if (db && (bookData.isCloud || bookData.source === 'cloud')) {
-                        set(ref(db, `reading_books/${bookId}/language`), detected.code).catch(() => {});
-                        set(ref(db, `reading_books/${bookId}/languageName`), detected.name).catch(() => {});
-                        set(ref(db, `reading_books_meta/${bookId}/language`), detected.code).catch(() => {});
-                        set(ref(db, `reading_books_meta/${bookId}/languageName`), detected.name).catch(() => {});
-                    }
-                } catch (e) {}
+            // Apply any manual language override saved by the user for this book
+            let manualOverride = null;
+            try {
+                const overrides = JSON.parse(localStorage.getItem('reading_book_lang_overrides') || '{}');
+                if (overrides[bookId]) manualOverride = overrides[bookId];
+            } catch (e) {}
+
+            if (manualOverride) {
+                bookData.language = manualOverride.code;
+                bookData.languageName = manualOverride.name;
+                bookData.languageManual = true;
+            } else if (!bookData.languageManual) {
+                // Auto-detect book language from actual chapter prose and heal previously mis-tagged books
+                const detected = this.detectBookLanguage(bookData.chapters, bookData.language || 'de');
+                if (!bookData.language || (detected.confident && detected.code !== bookData.language)) {
+                    bookData.language = detected.code;
+                    bookData.languageName = detected.name;
+                    try {
+                        const localCustom = JSON.parse(localStorage.getItem('reading_custom_books') || '{}');
+                        if (localCustom[bookId]) {
+                            localCustom[bookId].language = detected.code;
+                            localCustom[bookId].languageName = detected.name;
+                            localStorage.setItem('reading_custom_books', JSON.stringify(localCustom));
+                        }
+                        const manifestEntry = this.booksManifest.find(b => b.id === bookId);
+                        if (manifestEntry) {
+                            manifestEntry.language = detected.code;
+                            manifestEntry.languageName = detected.name;
+                        }
+                        if (db && (bookData.isCloud || bookData.source === 'cloud')) {
+                            set(ref(db, `reading_books/${bookId}/language`), detected.code).catch(() => {});
+                            set(ref(db, `reading_books/${bookId}/languageName`), detected.name).catch(() => {});
+                            set(ref(db, `reading_books_meta/${bookId}/language`), detected.code).catch(() => {});
+                            set(ref(db, `reading_books_meta/${bookId}/languageName`), detected.name).catch(() => {});
+                        }
+                    } catch (e) {}
+                }
             }
 
             this.currentBook = bookData;
@@ -711,6 +731,7 @@ class ReadingApp {
             this.renderBookMeta();
             this.renderTOC();
             this.renderChapter(this.currentChapterIndex, { skipScrollTop: options.skipScrollTop });
+            this.updateVoiceLanguageBadge();
             this.closeAllDrawers();
             this.showToast(`Opened: ${this.currentBook.title}`);
 
@@ -737,16 +758,17 @@ class ReadingApp {
             'nl': 'Dutch'
         };
 
-        // Sample text from first up to 3 chapters
-        const sampleText = (chapters || [])
-            .slice(0, 3)
-            .map(c => (c && c.html) ? c.html.replace(/<[^>]+>/g, ' ') : '')
-            .join(' ')
-            .slice(0, 6000);
+        // Sample prose from substantive chapters (skipping short cover/title/copyright pages)
+        const allPlain = (chapters || []).map(c =>
+            (c && c.html) ? c.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : ''
+        );
+        const substantive = allPlain.filter(t => t.length >= 120);
+        const pool = substantive.length > 0 ? substantive.slice(0, 6) : allPlain.slice(0, 6);
+        const sampleText = pool.join(' ').slice(0, 10000);
 
         if (sampleText.length > 20) {
             if (/[а-яА-ЯёЁ]{3,}/.test(sampleText)) {
-                return { code: 'ru', name: 'Russian' };
+                return { code: 'ru', name: 'Russian', confident: true };
             }
             const enScore = (sampleText.match(/\b(the|and|of|to|in|is|that|was|for|with|his|her|you|they|from|have|this|not|but|had|she|were|which|their|would|there|been|what|when|who)\b/gi) || []).length;
             const deScore = (sampleText.match(/\b(und|der|die|das|nicht|ist|ein|eine|mit|sich|auf|für|von|dem|den|zu|als|auch|es|an|werden|aus|er|hat|daß|dass|aber|wird|bei|war|noch|wie|einem|über|einen)\b|[äöüßÄÖÜ]/gi) || []).length;
@@ -762,8 +784,8 @@ class ReadingApp {
                 { code: 'es', name: 'Spanish', score: esScore }
             ].sort((a, b) => b.score - a.score);
 
-            if (scores[0].score >= 4) {
-                return { code: scores[0].code, name: scores[0].name };
+            if (scores[0].score >= 4 && scores[0].score > scores[1].score) {
+                return { code: scores[0].code, name: scores[0].name, confident: true };
             }
         }
 
@@ -771,24 +793,32 @@ class ReadingApp {
         const finalCode = cleanMeta || 'de';
         return {
             code: finalCode,
-            name: langMap[finalCode] || 'German'
+            name: langMap[finalCode] || 'German',
+            confident: false
         };
     }
 
     renderBookMeta() {
         if (!this.currentBook) return;
+        const srcCode = (this.currentBook.language || 'de').toLowerCase();
+        const tgtCode = (this.settings.targetLanguage || 'en').toLowerCase();
+
         if (this.dom.bookTitleEl) {
             this.dom.bookTitleEl.textContent = this.currentBook.title;
         }
         if (this.dom.langBadgeEl) {
-            const srcCode = (this.currentBook.language || 'de').toLowerCase();
-            const tgtCode = (this.settings.targetLanguage || 'en').toLowerCase();
             const displayTgt = tgtCode === 'zh-cn' ? 'ZH' : tgtCode.toUpperCase();
             if (srcCode === 'en' && tgtCode === 'en') {
                 this.dom.langBadgeEl.textContent = 'EN · DEF';
             } else {
                 this.dom.langBadgeEl.textContent = `${srcCode.toUpperCase()} → ${displayTgt}`;
             }
+        }
+        if (this.dom.bookLangSelect) {
+            this.dom.bookLangSelect.value = srcCode;
+        }
+        if (this.dom.voiceLangSelect) {
+            this.dom.voiceLangSelect.value = srcCode;
         }
     }
 
@@ -1954,8 +1984,11 @@ class ReadingApp {
     }
 
     updateVoiceLanguageBadge() {
-        if (!this.dom.voiceLangBadge) return;
         const lang = this.currentBook ? (this.currentBook.language || 'de') : 'de';
+        if (this.dom.voiceLangSelect) {
+            this.dom.voiceLangSelect.value = lang.toLowerCase();
+        }
+        if (!this.dom.voiceLangBadge) return;
         const voice = this.getVoiceForLanguage(lang);
         let voiceLabel = 'Google Voice';
         if (voice && voice.name) {
@@ -3635,6 +3668,63 @@ class ReadingApp {
         }
 
         this.updateVoiceSpeedUI();
+    }
+
+    setBookLanguage(langCode) {
+        if (!this.currentBook || !langCode) return;
+        const langMap = {
+            'en': 'English',
+            'de': 'German',
+            'fr': 'French',
+            'es': 'Spanish',
+            'it': 'Italian',
+            'ru': 'Russian',
+            'nl': 'Dutch',
+            'ja': 'Japanese'
+        };
+        const code = langCode.toLowerCase();
+        const name = langMap[code] || code.toUpperCase();
+        const bookId = this.currentBook.id;
+
+        this.currentBook.language = code;
+        this.currentBook.languageName = name;
+        this.currentBook.languageManual = true;
+
+        try {
+            const overrides = JSON.parse(localStorage.getItem('reading_book_lang_overrides') || '{}');
+            overrides[bookId] = { code, name };
+            localStorage.setItem('reading_book_lang_overrides', JSON.stringify(overrides));
+
+            const localCustom = JSON.parse(localStorage.getItem('reading_custom_books') || '{}');
+            if (localCustom[bookId]) {
+                localCustom[bookId].language = code;
+                localCustom[bookId].languageName = name;
+                localCustom[bookId].languageManual = true;
+                localStorage.setItem('reading_custom_books', JSON.stringify(localCustom));
+            }
+            const manifestEntry = this.booksManifest.find(b => b.id === bookId);
+            if (manifestEntry) {
+                manifestEntry.language = code;
+                manifestEntry.languageName = name;
+            }
+            if (db && (this.currentBook.isCloud || this.currentBook.source === 'cloud')) {
+                set(ref(db, `reading_books/${bookId}/language`), code).catch(() => {});
+                set(ref(db, `reading_books/${bookId}/languageName`), name).catch(() => {});
+                set(ref(db, `reading_books/${bookId}/languageManual`), true).catch(() => {});
+                set(ref(db, `reading_books_meta/${bookId}/language`), code).catch(() => {});
+                set(ref(db, `reading_books_meta/${bookId}/languageName`), name).catch(() => {});
+            }
+        } catch (e) {}
+
+        this.renderBookMeta();
+        this.updateVoiceLanguageBadge();
+
+        // If voice reading is currently active, immediately restart the current chunk with the new voice
+        if (this.isVoiceReading && !this.isVoicePaused) {
+            this.playVoiceChunk(this.currentChunkIndex, 0);
+        }
+
+        this.showToast(`Book & voice language: ${name} (${code.toUpperCase()})`);
     }
 
     setTargetLanguage(langCode) {

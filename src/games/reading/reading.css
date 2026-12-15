@@ -2653,6 +2653,24 @@ button.reader-lang-pill:hover {
     font-weight: 500;
 }
 
+.voice-lang-select {
+    background: var(--read-surface);
+    border: 1px solid var(--read-border-strong);
+    color: var(--read-text);
+    border-radius: 5px;
+    padding: 0.12rem 0.32rem;
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    outline: none;
+}
+
+.voice-lang-select:hover,
+.voice-lang-select:focus {
+    border-color: var(--read-primary);
+}
+
 .settings-hint {
     font-size: 0.75rem;
     color: var(--read-text-muted);
