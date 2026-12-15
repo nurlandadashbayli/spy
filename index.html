@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&display=swap" rel="stylesheet">
     <!-- Reading Stylesheet -->
-    <link rel="stylesheet" href="src/games/reading/reading.css?v=20261214">
+    <link rel="stylesheet" href="src/games/reading/reading.css?v=20261215">
     <!-- JSZip for in-browser EPUB parsing -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
@@ -35,7 +35,7 @@
                     </div>
 
                     <div class="reader-top-right">
-                        <span id="reader-lang-badge" class="badge-tag reader-lang-pill" title="Translation direction">DE → EN</span>
+                        <button id="reader-lang-badge" class="badge-tag reader-lang-pill" type="button" title="Change translation language">DE → EN</button>
 
                         <button id="reader-voice-btn" class="reader-icon-btn" title="Read Aloud">
                             <span class="btn-label">Listen</span>
@@ -279,6 +279,29 @@
                             <span id="settings-voice-speed-val" class="range-val">1.0x</span>
                         </div>
                     </div>
+
+                    <!-- Target Translation Language -->
+                    <div class="settings-section">
+                        <label class="settings-label" for="settings-target-lang-select">Translate To</label>
+                        <select id="settings-target-lang-select" class="reader-input settings-lang-select">
+                            <option value="en" selected>English (EN)</option>
+                            <option value="de">German (DE)</option>
+                            <option value="az">Azerbaijani (AZ)</option>
+                            <option value="tr">Turkish (TR)</option>
+                            <option value="ru">Russian (RU)</option>
+                            <option value="fr">French (FR)</option>
+                            <option value="es">Spanish (ES)</option>
+                            <option value="it">Italian (IT)</option>
+                            <option value="pt">Portuguese (PT)</option>
+                            <option value="nl">Dutch (NL)</option>
+                            <option value="pl">Polish (PL)</option>
+                            <option value="ar">Arabic (AR)</option>
+                            <option value="ja">Japanese (JA)</option>
+                            <option value="ko">Korean (KO)</option>
+                            <option value="zh-CN">Chinese (ZH)</option>
+                        </select>
+                        <p class="settings-hint">For English books with English selected, clicking a word shows its English definition.</p>
+                    </div>
                 </div>
             </aside>
 
@@ -448,59 +471,56 @@
                 </div>
             </div>
 
-            <!-- Login / Account Modal -->
-            <div id="reader-auth-modal" class="library-modal-overlay" hidden>
-                <div class="library-modal modal-narrow auth-modal">
-                    <div class="library-header">
-                        <div class="library-title-group">
-                            <h2 id="auth-modal-heading">Account</h2>
-                            <p id="auth-modal-subtext">Log in to bookmark where you stopped reading and sync across devices.</p>
-                        </div>
-                        <button class="reader-icon-btn compact drawer-close-btn">✕</button>
-                    </div>
-                    <div class="library-body">
-                        <!-- Logged-out Login / Signup Form -->
-                        <div id="auth-form-view">
-                            <div class="auth-tabs">
-                                <button id="auth-tab-login" class="auth-tab-btn active" type="button">Log In</button>
-                                <button id="auth-tab-signup" class="auth-tab-btn" type="button">Create Account</button>
-                            </div>
-                            <form id="reader-auth-form" class="auth-form" autocomplete="on">
-                                <div class="auth-field">
-                                    <label class="settings-label" for="auth-username-input">Username</label>
-                                    <input type="text" id="auth-username-input" class="gutenberg-input" placeholder="e.g. alex_reader" minlength="3" maxlength="24" autocomplete="username" disabled required>
-                                </div>
-                                <div class="auth-field">
-                                    <label class="settings-label" for="auth-password-input">Password</label>
-                                    <input type="password" id="auth-password-input" class="gutenberg-input" placeholder="At least 4 characters" minlength="4" maxlength="64" autocomplete="current-password" disabled required>
-                                </div>
-                                <div id="auth-error-msg" class="auth-error-msg" style="display: none;"></div>
-                                <button id="auth-submit-btn" class="reader-icon-btn primary" type="submit" style="width: 100%; justify-content: center; padding: 0.65rem;">
-                                    <span id="auth-submit-label">Log In</span>
-                                </button>
-                            </form>
-                            <p class="auth-helper-note">
-                                Your bookmarks and reading progress sync automatically so you can resume right where you left off.
-                            </p>
-                        </div>
+            <!-- Right Drawer: Login / Account -->
+            <aside id="reader-auth-modal" class="reader-drawer auth-drawer" hidden>
+                <div class="drawer-header">
+                    <h3 id="auth-modal-heading">Account</h3>
+                    <button class="reader-icon-btn compact drawer-close-btn">✕</button>
+                </div>
+                <div class="drawer-body">
+                    <p id="auth-modal-subtext" class="auth-drawer-subtext">Log in to bookmark where you stopped reading and sync across devices.</p>
 
-                        <!-- Logged-in Account View -->
-                        <div id="auth-account-view" style="display: none;">
-                            <div class="auth-profile-card">
-                                <div id="auth-profile-avatar" class="auth-avatar">R</div>
-                                <div class="auth-profile-info">
-                                    <div id="auth-profile-username" class="auth-profile-username">Reader</div>
-                                    <div id="auth-profile-stats" class="auth-profile-stats">0 bookmarks saved</div>
-                                </div>
+                    <!-- Logged-out Login / Signup Form -->
+                    <div id="auth-form-view">
+                        <div class="auth-tabs">
+                            <button id="auth-tab-login" class="auth-tab-btn active" type="button">Log In</button>
+                            <button id="auth-tab-signup" class="auth-tab-btn" type="button">Create Account</button>
+                        </div>
+                        <form id="reader-auth-form" class="auth-form" autocomplete="on">
+                            <div class="auth-field">
+                                <label class="settings-label" for="auth-username-input">Username</label>
+                                <input type="text" id="auth-username-input" class="reader-input" placeholder="e.g. alex_reader" minlength="3" maxlength="24" autocomplete="username" disabled required>
                             </div>
-                            <div class="modal-actions-end" style="margin-top: 1.1rem;">
-                                <button id="auth-signout-btn" class="reader-icon-btn danger-btn" type="button">Sign Out</button>
-                                <button id="auth-view-bookmarks-btn" class="reader-icon-btn primary" type="button">View Bookmarks</button>
+                            <div class="auth-field">
+                                <label class="settings-label" for="auth-password-input">Password</label>
+                                <input type="password" id="auth-password-input" class="reader-input" placeholder="At least 4 characters" minlength="4" maxlength="64" autocomplete="current-password" disabled required>
                             </div>
+                            <div id="auth-error-msg" class="auth-error-msg" style="display: none;"></div>
+                            <button id="auth-submit-btn" class="reader-icon-btn primary" type="submit" style="width: 100%; justify-content: center; height: 38px;">
+                                <span id="auth-submit-label">Log In</span>
+                            </button>
+                        </form>
+                        <p class="auth-helper-note">
+                            Your bookmarks and reading progress sync automatically so you can resume right where you left off.
+                        </p>
+                    </div>
+
+                    <!-- Logged-in Account View -->
+                    <div id="auth-account-view" style="display: none;">
+                        <div class="auth-profile-card">
+                            <div id="auth-profile-avatar" class="auth-avatar">R</div>
+                            <div class="auth-profile-info">
+                                <div id="auth-profile-username" class="auth-profile-username">Reader</div>
+                                <div id="auth-profile-stats" class="auth-profile-stats">0 bookmarks saved</div>
+                            </div>
+                        </div>
+                        <div class="auth-drawer-actions">
+                            <button id="auth-view-bookmarks-btn" class="reader-icon-btn primary" type="button" style="width: 100%; justify-content: center;">View Bookmarks</button>
+                            <button id="auth-signout-btn" class="reader-icon-btn danger-btn" type="button" style="width: 100%; justify-content: center;">Sign Out</button>
                         </div>
                     </div>
                 </div>
-            </div>
+            </aside>
 
             <!-- Compact E-Reader Audio Bar -->
             <div id="reader-voice-player" class="reader-voice-player" style="display: none;">
@@ -546,7 +566,7 @@
     </div>
 
     <!-- Application Script -->
-    <script type="module" src="src/games/reading/reading.js?v=20261214"></script>
+    <script type="module" src="src/games/reading/reading.js?v=20261215"></script>
     <script>
         // Filter buttons in library modal
         document.addEventListener('click', (e) => {

@@ -229,29 +229,39 @@ body.reading-page-body {
 }
 
 .reader-top-bar-inner {
-    max-width: 1180px;
+    max-width: 1280px;
     margin: 0 auto;
     padding: 0.55rem 1.25rem;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    gap: 0.75rem;
 }
 
 .reader-top-left,
 .reader-top-right {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.reader-top-left {
+    justify-self: start;
+}
+
+.reader-top-right {
+    justify-self: end;
 }
 
 .reader-book-info-bar {
+    justify-self: center;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    flex: 1;
     min-width: 0;
+    max-width: 340px;
     cursor: pointer;
     padding: 0.2rem 0.6rem;
     border-radius: 8px;
@@ -270,7 +280,7 @@ body.reading-page-body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 380px;
+    max-width: 100%;
     letter-spacing: -0.01em;
 }
 
@@ -281,7 +291,7 @@ body.reading-page-body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 340px;
+    max-width: 100%;
     margin-top: 1px;
 }
 
@@ -560,15 +570,14 @@ body.reading-page-body {
 
 /* Embedded Links, Images, Figures, Tables inside Reader Body */
 .reader-body a {
-    color: var(--read-primary);
-    text-decoration: underline;
-    text-decoration-color: var(--read-border-strong);
-    text-underline-offset: 3px;
-    transition: color 0.15s ease;
+    color: inherit;
+    text-decoration: none;
+    cursor: inherit;
 }
 
 .reader-body a:hover {
-    color: var(--read-primary-hover);
+    color: inherit;
+    text-decoration: none;
 }
 
 .reader-body img,
@@ -2604,9 +2613,104 @@ body.reading-page-body {
     border: 1px solid var(--read-border);
 }
 
+/* Clickable Top-Bar Translation Direction Pill */
+button.reader-lang-pill {
+    border: 1px solid var(--read-border);
+    cursor: pointer;
+    font-family: inherit;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+button.reader-lang-pill:hover {
+    border-color: var(--read-primary);
+    background: var(--read-primary-soft);
+}
+
+/* Sleek Right-Side Login Drawer */
+.auth-drawer {
+    width: 360px;
+}
+
+.auth-drawer-subtext {
+    font-size: 0.82rem;
+    color: var(--read-text-muted);
+    line-height: 1.5;
+    margin: 0 0 1.1rem;
+}
+
+.auth-drawer-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-top: 1.15rem;
+}
+
+/* Target Language Selector in Settings Drawer */
+.settings-lang-select {
+    width: 100%;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 500;
+}
+
+.settings-hint {
+    font-size: 0.75rem;
+    color: var(--read-text-muted);
+    line-height: 1.45;
+    margin: 0.45rem 0 0;
+}
+
+/* English Dictionary Definition Styling in Right-Side Panel */
+.popup-def-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.popup-def-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.popup-def-pos {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--read-primary);
+}
+
+.popup-def-text {
+    font-size: 0.92rem;
+    line-height: 1.48;
+    color: var(--read-text);
+}
+
+.popup-def-example {
+    font-family: 'Lora', Georgia, serif;
+    font-size: 0.8rem;
+    font-style: italic;
+    color: var(--read-text-muted);
+    margin-top: 0.1rem;
+}
+
+@media (max-width: 1060px) {
+    .reader-top-bar-inner {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .reader-book-info-bar {
+        flex: 1;
+        max-width: none;
+    }
+}
+
 @media (max-width: 1020px) {
     .reader-lang-pill {
         display: none;
     }
 }
+
 

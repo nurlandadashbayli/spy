@@ -40,7 +40,8 @@ class ReadingApp {
             fontFamily: 'font-serif',
             fontSize: 19,
             lineHeight: 1.85,
-            maxWidth: 740
+            maxWidth: 740,
+            targetLanguage: 'en'
         };
 
         // UI State
@@ -98,7 +99,13 @@ class ReadingApp {
         this.loadOfflineDictionary().catch(err => console.warn('Offline dict load err:', err));
         this.loadManifest().catch(err => console.warn('Manifest load err:', err));
 
-        // Load default book: Japanische Märchen (Gutenberg 23393)
+        // If logged in and has a saved bookmark, start directly at the last saved bookmark
+        if (this.currentUser && this.userBookmarks.length > 0) {
+            await this.jumpToBookmark(this.userBookmarks[0]);
+            return;
+        }
+
+        // Otherwise load last active book or default: Japanische Märchen (Gutenberg 23393)
         let defaultBookId = localStorage.getItem('reading_active_book_id') || 'japanische-maerchen';
         if (defaultBookId.startsWith('wiki-')) {
             defaultBookId = 'japanische-maerchen';
@@ -156,6 +163,7 @@ class ReadingApp {
             voiceSpeedVal: document.getElementById('voice-speed-val'),
             settingsVoiceSpeedSlider: document.getElementById('settings-voice-speed-slider'),
             settingsVoiceSpeedVal: document.getElementById('settings-voice-speed-val'),
+            targetLangSelect: document.getElementById('settings-target-lang-select'),
 
             // Drawers & Modals
             overlay: document.getElementById('reader-drawer-overlay'),
@@ -461,12 +469,14 @@ class ReadingApp {
 
         // Auth & Bookmarks bindings
         this.dom.authBtn?.addEventListener('click', () => this.openAuthModal());
-        this.dom.authModal?.addEventListener('click', (e) => {
-            if (e.target === this.dom.authModal) {
-                this.closeAllDrawers();
-            }
-        });
         this.dom.bookmarkBtn?.addEventListener('click', () => this.openDrawer('bookmarks'));
+        this.dom.langBadgeEl?.addEventListener('click', () => {
+            this.openDrawer('settings');
+            setTimeout(() => this.dom.targetLangSelect?.focus(), 160);
+        });
+        this.dom.targetLangSelect?.addEventListener('change', (e) => {
+            this.setTargetLanguage(e.target.value);
+        });
         this.dom.bookmarksOpenLoginBtn?.addEventListener('click', () => this.openAuthModal());
         this.dom.bookmarksLogoutBtn?.addEventListener('click', () => this.signOut());
         this.dom.authSignoutBtn?.addEventListener('click', () => {
@@ -667,9 +677,9 @@ class ReadingApp {
                 throw new Error(`Book "${bookId}" not found in assets, local storage, or cloud library.`);
             }
 
-            // Auto-heal books that were erroneously tagged as 'en' (English -> English) by EPUB metadata
-            if (!bookData.language || bookData.language === 'en') {
-                const detected = this.detectBookLanguage(bookData.chapters, 'de');
+            // Auto-detect book language if missing or verify EPUB metadata when tagged 'en'
+            const detected = this.detectBookLanguage(bookData.chapters, bookData.language || 'de');
+            if (!bookData.language || (bookData.language === 'en' && detected.code !== 'en')) {
                 bookData.language = detected.code;
                 bookData.languageName = detected.name;
                 // Persist corrected language to local storage and cloud if it's a custom/uploaded book
@@ -717,7 +727,10 @@ class ReadingApp {
 
     detectBookLanguage(chapters = [], rawMetaLang = 'de') {
         const langMap = {
+            'en': 'English',
             'de': 'German',
+            'fr': 'French',
+            'es': 'Spanish',
             'it': 'Italian',
             'ru': 'Russian',
             'ja': 'Japanese',
@@ -735,19 +748,27 @@ class ReadingApp {
             if (/[а-яА-ЯёЁ]{3,}/.test(sampleText)) {
                 return { code: 'ru', name: 'Russian' };
             }
-            const deMatches = sampleText.match(/\b(und|der|die|das|nicht|ist|ein|eine|mit|sich|auf|für|von|dem|den|zu|als|auch|es|an|werden|aus|er|hat|daß|dass|aber|wird|bei|war|noch|wie|einem|über|einen)\b|[äöüßÄÖÜ]/gi);
-            if (deMatches && deMatches.length >= 3) {
-                return { code: 'de', name: 'German' };
-            }
-            const itMatches = sampleText.match(/\b(che|non|per|una|con|del|della|sono|come|più|suo|sua|nel|nella|questo|questa|anche|essere|hanno)\b/gi);
-            if (itMatches && itMatches.length >= 5) {
-                return { code: 'it', name: 'Italian' };
+            const enScore = (sampleText.match(/\b(the|and|of|to|in|is|that|was|for|with|his|her|you|they|from|have|this|not|but|had|she|were|which|their|would|there|been|what|when|who)\b/gi) || []).length;
+            const deScore = (sampleText.match(/\b(und|der|die|das|nicht|ist|ein|eine|mit|sich|auf|für|von|dem|den|zu|als|auch|es|an|werden|aus|er|hat|daß|dass|aber|wird|bei|war|noch|wie|einem|über|einen)\b|[äöüßÄÖÜ]/gi) || []).length;
+            const itScore = (sampleText.match(/\b(che|non|per|una|con|del|della|sono|come|più|suo|sua|nel|nella|questo|questa|anche|essere|hanno)\b/gi) || []).length;
+            const frScore = (sampleText.match(/\b(les|des|une|dans|pour|que|qui|pas|sur|avec|plus|est|sont|mais|comme|tout|nous|vous|elle)\b/gi) || []).length;
+            const esScore = (sampleText.match(/\b(que|los|las|una|por|para|con|del|como|pero|más|sus|este|esta|todo|cuando|sobre)\b/gi) || []).length;
+
+            const scores = [
+                { code: 'en', name: 'English', score: enScore },
+                { code: 'de', name: 'German', score: deScore },
+                { code: 'it', name: 'Italian', score: itScore },
+                { code: 'fr', name: 'French', score: frScore },
+                { code: 'es', name: 'Spanish', score: esScore }
+            ].sort((a, b) => b.score - a.score);
+
+            if (scores[0].score >= 4) {
+                return { code: scores[0].code, name: scores[0].name };
             }
         }
 
         const cleanMeta = (rawMetaLang || 'de').toLowerCase().split('-')[0].split('_')[0].slice(0, 2);
-        // Never return 'en' since target translation language is English ('en')
-        const finalCode = (!cleanMeta || cleanMeta === 'en') ? 'de' : cleanMeta;
+        const finalCode = cleanMeta || 'de';
         return {
             code: finalCode,
             name: langMap[finalCode] || 'German'
@@ -760,9 +781,14 @@ class ReadingApp {
             this.dom.bookTitleEl.textContent = this.currentBook.title;
         }
         if (this.dom.langBadgeEl) {
-            const rawCode = this.currentBook.language || 'de';
-            const langCode = (rawCode === 'en' ? 'de' : rawCode).toUpperCase();
-            this.dom.langBadgeEl.textContent = `${langCode} → EN`;
+            const srcCode = (this.currentBook.language || 'de').toLowerCase();
+            const tgtCode = (this.settings.targetLanguage || 'en').toLowerCase();
+            const displayTgt = tgtCode === 'zh-cn' ? 'ZH' : tgtCode.toUpperCase();
+            if (srcCode === 'en' && tgtCode === 'en') {
+                this.dom.langBadgeEl.textContent = 'EN · DEF';
+            } else {
+                this.dom.langBadgeEl.textContent = `${srcCode.toUpperCase()} → ${displayTgt}`;
+            }
         }
     }
 
@@ -1057,8 +1083,11 @@ class ReadingApp {
             this.startVoiceReadingFromWord(wordSpan);
         }
 
-        // Check if word is inside a Wikipedia article link
+        // Check if word is inside a link (prevent default navigation in books)
         const linkParent = wordSpan.closest('a');
+        if (linkParent) {
+            e.preventDefault();
+        }
         let wikiTopic = null;
         if (linkParent && this.currentBook && this.currentBook.isWebArticle) {
             const href = linkParent.getAttribute('href');
@@ -1176,8 +1205,75 @@ class ReadingApp {
             .replace(/&nbsp;/g, ' ');
     }
 
+    async fetchEnglishDefinition(word) {
+        const cleanWord = (word || '').trim().toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+        if (!cleanWord) return null;
+
+        const cacheKey = `en_def_${cleanWord}`;
+        if (this.translationCache[cacheKey]) {
+            return this.translationCache[cacheKey];
+        }
+
+        // Candidate forms to handle plurals / past tense / participles if exact word isn't found
+        const candidates = [cleanWord];
+        if (cleanWord.endsWith('ies') && cleanWord.length > 4) candidates.push(cleanWord.slice(0, -3) + 'y');
+        if (cleanWord.endsWith('ied') && cleanWord.length > 4) candidates.push(cleanWord.slice(0, -3) + 'y');
+        if (cleanWord.endsWith('es') && cleanWord.length > 3) candidates.push(cleanWord.slice(0, -2));
+        if (cleanWord.endsWith('s') && cleanWord.length > 3) candidates.push(cleanWord.slice(0, -1));
+        if (cleanWord.endsWith('ed') && cleanWord.length > 4) {
+            candidates.push(cleanWord.slice(0, -2));
+            candidates.push(cleanWord.slice(0, -1));
+        }
+        if (cleanWord.endsWith('ing') && cleanWord.length > 5) {
+            candidates.push(cleanWord.slice(0, -3));
+            candidates.push(cleanWord.slice(0, -3) + 'e');
+        }
+
+        const tried = new Set();
+        for (const cand of candidates) {
+            if (!cand || tried.has(cand)) continue;
+            tried.add(cand);
+            try {
+                const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cand)}`);
+                if (!res.ok) continue;
+                const data = await res.json();
+                if (!Array.isArray(data) || !data[0]) continue;
+
+                const entry = data[0];
+                const phonetic = entry.phonetic || (entry.phonetics || []).find(p => p.text)?.text || '';
+                const definitions = [];
+                (entry.meanings || []).forEach(meaning => {
+                    const pos = meaning.partOfSpeech || '';
+                    (meaning.definitions || []).slice(0, 2).forEach(d => {
+                        if (d.definition && definitions.length < 3) {
+                            definitions.push({
+                                partOfSpeech: pos,
+                                definition: d.definition,
+                                example: d.example || ''
+                            });
+                        }
+                    });
+                });
+
+                if (definitions.length > 0) {
+                    const result = {
+                        word: entry.word || cand,
+                        phonetic,
+                        definitions
+                    };
+                    this.cacheTranslation(cacheKey, result);
+                    return result;
+                }
+            } catch (e) {
+                console.warn('English dictionary lookup error:', e);
+            }
+        }
+
+        return null;
+    }
+
     async fetchWordDictionary(word, srcLang = 'de', targetLang = 'en') {
-        const effectiveSrcLang = (!srcLang || srcLang === 'en' || srcLang === targetLang) ? 'de' : srcLang;
+        const effectiveSrcLang = srcLang || 'de';
         const cleanWord = word.trim();
         const cacheKey = `dict_${effectiveSrcLang}_${targetLang}_${cleanWord.toLowerCase()}`;
         if (this.translationCache[cacheKey]) {
@@ -1287,9 +1383,9 @@ class ReadingApp {
 
     async showTranslationPopup(data) {
         const { type, text, targetRect, contextSentence, sentenceData } = data;
-        const rawSrcLang = this.currentBook ? this.currentBook.language : 'de';
-        const srcLang = (!rawSrcLang || rawSrcLang === 'en') ? 'de' : rawSrcLang;
-        const targetLang = 'en';
+        const srcLang = (this.currentBook && this.currentBook.language) ? this.currentBook.language.toLowerCase() : 'de';
+        const targetLang = this.settings.targetLanguage || 'en';
+        const isEnglishDefinitionMode = (srcLang === 'en' && targetLang.toLowerCase() === 'en');
 
         this.currentPopupData = {
             type,
@@ -1303,7 +1399,14 @@ class ReadingApp {
 
         // Populate Panel Header
         if (this.dom.popupLangBadge) {
-            this.dom.popupLangBadge.textContent = type === 'word' ? 'Sentence & Word Translation' : 'Passage Translation';
+            if (isEnglishDefinitionMode) {
+                this.dom.popupLangBadge.textContent = 'English Definition';
+            } else {
+                const displayTgt = targetLang.toLowerCase() === 'zh-cn' ? 'ZH' : targetLang.toUpperCase();
+                this.dom.popupLangBadge.textContent = type === 'word'
+                    ? `Translation (${srcLang.toUpperCase()} → ${displayTgt})`
+                    : `Passage (${srcLang.toUpperCase()} → ${displayTgt})`;
+            }
         }
 
         if (this.dom.popupOriginal) {
@@ -1311,12 +1414,12 @@ class ReadingApp {
         }
 
         if (this.dom.popupWordArrow) {
-            this.dom.popupWordArrow.style.display = type === 'word' ? 'inline' : 'none';
+            this.dom.popupWordArrow.style.display = (type === 'word' && !isEnglishDefinitionMode) ? 'inline' : 'none';
         }
 
         if (this.dom.popupWordMeaning) {
             this.dom.popupWordMeaning.style.display = type === 'word' ? 'inline' : 'none';
-            this.dom.popupWordMeaning.textContent = '...';
+            this.dom.popupWordMeaning.textContent = isEnglishDefinitionMode ? '' : '...';
         }
 
         if (this.dom.popupPreview) {
@@ -1339,7 +1442,7 @@ class ReadingApp {
             this.dom.popupTranslation.innerHTML = `
                 <div class="popup-loading">
                     <div class="popup-spinner"></div>
-                    <span>Translating sentence...</span>
+                    <span>${isEnglishDefinitionMode ? 'Looking up definition...' : 'Translating...'}</span>
                 </div>
             `;
         }
@@ -1372,7 +1475,51 @@ class ReadingApp {
             wikiBtn.style.display = 'none';
         }
 
-        if (type === 'word') {
+        if (isEnglishDefinitionMode) {
+            if (type === 'word') {
+                const defResult = await this.fetchEnglishDefinition(text);
+                if (!this.currentPopupData || this.currentPopupData.text !== text) return;
+
+                if (defResult && defResult.definitions && defResult.definitions.length > 0) {
+                    const primaryDef = defResult.definitions[0].definition;
+                    this.currentPopupData.translation = primaryDef;
+                    this.currentPopupData.sentenceTranslation = primaryDef;
+
+                    if (this.dom.popupWordMeaning) {
+                        const metaParts = [];
+                        if (defResult.phonetic) metaParts.push(defResult.phonetic);
+                        if (defResult.definitions[0].partOfSpeech) metaParts.push(defResult.definitions[0].partOfSpeech);
+                        this.dom.popupWordMeaning.textContent = metaParts.join(' · ');
+                    }
+
+                    if (this.dom.popupTranslation) {
+                        this.dom.popupTranslation.innerHTML = `
+                            <div class="popup-def-list">
+                                ${defResult.definitions.map(d => `
+                                    <div class="popup-def-item">
+                                        ${d.partOfSpeech ? `<span class="popup-def-pos">${this.escapeHtml(d.partOfSpeech)}</span>` : ''}
+                                        <span class="popup-def-text">${this.escapeHtml(d.definition)}</span>
+                                        ${d.example ? `<span class="popup-def-example">"${this.escapeHtml(d.example)}"</span>` : ''}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        `;
+                    }
+                } else {
+                    const fallbackMsg = 'No English definition found for this word.';
+                    this.currentPopupData.translation = fallbackMsg;
+                    if (this.dom.popupTranslation) {
+                        this.dom.popupTranslation.textContent = fallbackMsg;
+                    }
+                }
+            } else {
+                const msg = 'Click any single word to see its English definition, or change "Translate To" in Settings (Aa) to translate passages into another language.';
+                this.currentPopupData.translation = msg;
+                if (this.dom.popupTranslation) {
+                    this.dom.popupTranslation.textContent = msg;
+                }
+            }
+        } else if (type === 'word') {
             const taggedQuery = (sentenceData && (sentenceData.taggedSentence || sentenceData.markedSentence)) || `<b>${text}</b>`;
             const [rawSentenceTrans, dictResult] = await Promise.all([
                 this.translateText(taggedQuery, srcLang, targetLang, true),
@@ -1427,8 +1574,11 @@ class ReadingApp {
     }
 
     async translateText(text, srcLang = 'de', targetLang = 'en', isHtml = false) {
-        if (!srcLang || srcLang === 'en' || srcLang === targetLang) {
+        if (!srcLang) {
             srcLang = 'de';
+        }
+        if (srcLang.toLowerCase() === targetLang.toLowerCase()) {
+            return text.replace(/<[^>]+>/g, '');
         }
         const cleanKey = text.toLowerCase().trim();
         const cacheKey = `${srcLang}_${targetLang}_${cleanKey}`;
@@ -1497,8 +1647,8 @@ class ReadingApp {
             console.warn('Google Translate GTX error, checking dictionary & fallbacks:', e);
         }
 
-        // 4. High-frequency offline dictionary fallback for common words (0ms)
-        if (!cleanKey.includes(' ') && this.offlineDict[cleanKey]) {
+        // 4. High-frequency offline dictionary fallback for common German -> English words (0ms)
+        if (srcLang === 'de' && targetLang === 'en' && !cleanKey.includes(' ') && this.offlineDict[cleanKey]) {
             const entry = this.offlineDict[cleanKey];
             const result = entry.t;
             if (isValidTranslation(result)) {
@@ -3480,7 +3630,22 @@ class ReadingApp {
         const wVal = document.getElementById('width-val');
         if (wVal) wVal.textContent = `${this.settings.maxWidth}px`;
 
+        if (this.dom.targetLangSelect) {
+            this.dom.targetLangSelect.value = this.settings.targetLanguage || 'en';
+        }
+
         this.updateVoiceSpeedUI();
+    }
+
+    setTargetLanguage(langCode) {
+        this.settings.targetLanguage = langCode || 'en';
+        this.saveSettings();
+        if (this.dom.targetLangSelect) {
+            this.dom.targetLangSelect.value = this.settings.targetLanguage;
+        }
+        this.renderBookMeta();
+        const label = this.dom.targetLangSelect?.selectedOptions?.[0]?.textContent || this.settings.targetLanguage.toUpperCase();
+        this.showToast(`Translation language: ${label}`);
     }
 
     setTheme(themeName) {
@@ -3641,6 +3806,7 @@ class ReadingApp {
             setTimeout(() => this.dom.authUsernameInput?.focus(), 100);
         }
 
+        this.dom.overlay?.classList.add('open');
         if (this.dom.authModal) {
             this.dom.authModal.hidden = false;
             requestAnimationFrame(() => {
